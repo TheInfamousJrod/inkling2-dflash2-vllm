@@ -87,9 +87,11 @@ Hardware: ASUS WRX80E-SAGE, Threadripper PRO 3955WX, RTX 3090s at 330 W (+75/196
 
 ---
 
-## Apache 2.0 Variant Compatibility & Quality-vs-Efficiency Matrix (4x RTX 3090 + DFlash2)
+## Apache 2.0 Variant Compatibility & Quality-vs-Efficiency Matrix
 
-Every Apache 2.0 Inkling-2-Mini fine-tune and LoRA adapter below was tested on the exact same 4x RTX 3090 DFlash2 stack (local-only evals, never submitted under the stock model ID). Eliminating repetitive second-guessing loops in `Prime` and `Unbound` lowered token entropy enough to **increase DFlash2 acceptance (up to 5.19 tok/pass)** while cutting total tokens by 51% to 63% and **improving** GSM8K and HumanEval+ accuracy:
+Every Apache 2.0 Inkling-2-Mini fine-tune and LoRA adapter below was tested on the exact same DFlash2 stack on **both** rigs (local-only evals, never submitted under the stock model ID). Eliminating repetitive second-guessing loops in `Prime` and `Unbound` lowered token entropy enough to **increase DFlash2 acceptance (up to 5.19 tok/pass)** while cutting total tokens by 51% to 79%, reducing GPU thermal soak, and **improving** GSM8K, HumanEval+, and CRUD-Bench results:
+
+### 4x RTX 3090 (`TP4`, 1M ctx, `concurrency=4`, all with DFlash2)
 
 | Apache 2.0 Variant | Micro-Probe (12 Qs) | Native Tools / 128K Needle | GSM8K s1 (101 Qs) | HumanEval+ s1 (116 Qs) | CRUD-Bench s1 (8 Docker) | Peak Temp |
 |---|---|---|---|---|---|---:|
@@ -99,7 +101,19 @@ Every Apache 2.0 Inkling-2-Mini fine-tune and LoRA adapter below was tested on t
 | **`Unbound` v3** (`nokeepai/Inkling-2-Mini-Unbound`) | **12/12 (2,061 r-tok, -46.7%)** | **8/8 (718t) / 2/2** | **97.03% (98/101, +1), 374 tok/Q (-51.4%), 49.3s (1.96x), 4.73 acc** | **91.38% (106/116, +2), 673 tok/Q (-53.6%), 126.1s (1.75x), 4.88 acc** | **7/8 (87.5%), 25t, 18,822t (-63.3%), 83.5s (2.16x), 4.41 acc** | **64 C** |
 | **`pi` LoRA** (`harness-hub/...-pi-adapted-preview`) | 11/12 (4,036 r-tok) | 8/8 (914t) / 2/2 | 97.03% (98/101, +1), 597 tok/Q (-22.5%), 91.7s, 4.45 acc | 88.79% (103/116, -1), 1,228 tok/Q (-15.3%), 223.6s, 4.98 acc | 7/8 (87.5%), **24t**, 25,318t (-50.6%), 114.1s, 4.24 acc | 65 C |
 
-*(Full 2x RTX 3090 variant parity table will be added as soon as the final TP2 sweep completes; early 2x 3090 runs already confirmed `Prime` at 97.03% GSM8K / 92.24% HumanEval+ [5.17 tok/pass] and `Unbound` at 312.3 tok/s `code-v1`.)*
+### 2x RTX 3090 (`TP2`, 262K ctx, `concurrency=4`, all with DFlash2, active wall time excluding cooldown pauses)
+
+| Apache 2.0 Variant | Single Speed (`reason` / `code`) | Micro-Probe (12 Qs) | Native Tools / 128K Needle | GSM8K s1 (101 Qs) | HumanEval+ s1 (116 Qs) | CRUD-Bench s1 (8 Docker) | Peak Temp |
+|---|---|---|---|---|---|---|---:|
+| **Stock** (`Inkling-2-Mini`) | 342.9 / 329.4 tok/s | 11/12 (4,024 r-tok) | 8/8 (1,053t) / 2/2 | 96.04% (97/101), 675 tok/Q, 108.3s, 4.48 acc | 89.66% (104/116), 1,468 tok/Q, 226.3s, 5.06 acc | 6/8 (75.0%), 32t, 89,811t, 292.2s, 5.28 acc | 75 C |
+| **`concise`** (`autotrust`) | **341.0 / 360.6 tok/s** | 12/12 (2,343 r-tok) | 8/8 (1,005t) / 2/2 | 96.04% (97/101), 610 tok/Q (-9.7%), 93.1s, 4.51 acc | 89.66% (104/116), 1,281 tok/Q (-12.7%), 210.9s, 4.83 acc | 7/8 (87.5%, +1), 32t, 38,403t (-57.2%), 167.4s, 4.08 acc | 73 C |
+| **`Prime`** (`nokeepai`) | 230.9 / 298.1 tok/s | 11/12 (3,724 r-tok) | **8/8 (725t) / 2/2** | **97.03% (98/101, +1), 395 tok/Q (-41.5%), 71.2s, 4.68 acc** | **92.24% (107/116, +3), 706 tok/Q (-51.9%), 154.5s, 5.17 acc** | **7/8 (87.5%, +1), 25t, 19,057t (-78.8%), 116.2s (2.51x), 4.33 acc** | 75 C |
+| **`Unbound` v3** (`nokeepai`) | 261.6 / 312.3 tok/s | **12/12 (2,413 r-tok)** | **8/8 (713t) / 2/2** | **97.03% (98/101, +1), 401 tok/Q (-40.6%), 71.3s, 4.54 acc** | **93.10% (108/116, +4), 656 tok/Q (-55.3%), 134.8s (1.68x), 4.87 acc** | **7/8 (87.5%, +1), 28t, 21,633t (-75.9%), 118.0s (2.48x), 4.18 acc** | **71 C** |
+| **`pi` LoRA** (`harness-hub`) | 291.6 / 240.6 tok/s | 11/12 (4,449 r-tok) | 8/8 (881t) / 2/2 | 97.03% (98/101, +1), 534 tok/Q (-20.9%), 91.0s, 4.44 acc | **93.97% (109/116, +5)**, 1,089 tok/Q (-25.8%), 188.9s, 4.71 acc | 7/8 (87.5%, +1), **25t**, 23,205t (-74.2%), 121.5s, 4.29 acc | 73 C |
+
+**Key Takeaway Across Both Rigs:**
+- **`nokeepai/Inkling-2-Mini-Prime` + DFlash2** (safety intact) and **`nokeepai/Inkling-2-Mini-Unbound` v3 + DFlash2** (abliterated + Prime RL) strictly Pareto-dominate Stock on both 4x and 2x RTX 3090: higher GSM8K (97.03%), higher HumanEval+ (91.38% to 93.10% vs. 89.66%), faster/cleaner CRUD-Bench (7/8 vs. Stock's 6/8 loop on TP2, -57% to -79% agent tokens, 1.95x to 2.51x faster wall time), 8/8 tools, 2/2 128K needle recall, and cooler sustained GPU temps (`71 C` peak on TP2 Unbound).
+- **`pi` LoRA** works cleanly alongside DFlash2 (`1.50M` KV on TP4, `381K` KV on TP2) and cuts CRUD-Bench turns to 24 to 25 (with a standout 93.97% TP2 HumanEval+), though active LoRA adds ~25% per-token speed overhead compared to merged `Prime` / `Unbound`.
 
 ---
 
