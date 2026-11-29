@@ -2,8 +2,8 @@
 
 **Upstream vLLM bugfixes and SM86 CUDA-graph serving recipe for [`incoai/Inkling-2-Mini-DFlash2`](https://huggingface.co/incoai/Inkling-2-Mini-DFlash2) (Apache 2.0 block-diffusion speculative drafter) on [`thinkingmachines/Inkling-2-Mini`](https://huggingface.co/thinkingmachines/Inkling-2-Mini) and its Apache 2.0 fine-tunes.**
 
-- **4x RTX 3090 (TP4, 2x NVLink4 pairs, 1M ctx):** **402.1 tok/s** verified `reasoning-v1` (**+22.6%** vs. DSpark 327.9 tok/s; **413.0** warmed / **429.9** default sampling) and **363.3 tok/s** verified `code-v1` (**+2.8%** vs. DSpark 353.4 tok/s; **381.2** warmed / **422.0** default sampling), with **506.5 tok/s** at `c=2`.
-- **2x RTX 3090 (TP2, 1x NVLink4 pair, 262K ctx):** **342.9 tok/s** verified `reasoning-v1` (**+54.0%** vs. DSpark 222.6 tok/s, faster on 2x 3090 than 4x 3090 was on DSpark) and **278.7 tok/s** verified `code-v1` (**+21.9%** vs. DSpark 228.7 tok/s; **329.4** warmed), with **388.4 tok/s** at `c=4`.
+- **4x RTX 3090 (TP4, 2x NVLink4 pairs, 1M ctx):** **425.3 tok/s** verified `reasoning-v1` (**+29.7%** vs. DSpark 327.9 tok/s; 429.9 default sampling), **363.3 tok/s** verified `code-v1` (**+2.8%** vs. DSpark 353.4; 381.2 warm / 422.0 default), **156.6 tok/s at 900K context** (**+32.8%** vs. DSpark 117.9), **10,623 tok/s** 16K prefill, and **494.8 tok/s** at `c=4` decode (**+7.9%** vs. DSpark 458.5).
+- **2x RTX 3090 (TP2, 1x NVLink4 pair, 262K ctx):** **342.9 tok/s** verified `reasoning-v1` (**+54.0%** vs. DSpark 222.6 tok/s, faster on 2x 3090 than 4x 3090 was on DSpark), **314.5 tok/s** verified `code-v1` (**+37.5%** vs. DSpark 228.7; 329.4 warm), **171.2 tok/s at 200K context** (**+40.6%** vs. DSpark 121.8), and **408.8 tok/s** at `c=4` decode.
 - **100% lossless decoding:** Verified bit-for-bit identical tool-calling completion token counts (**958 tokens** across 8/8 native tool calls vs. Stock DSpark), **2/2** 64K/128K needle recall, and parity on GSM8K, HumanEval+, and CRUD-Bench.
 - **Why this repo is separate from [`inkling2-sm86-lossless-tuning`](https://github.com/TheInfamousJrod/inkling2-sm86-lossless-tuning):**
   1. DFlash2 requires downloading and loading an external **0.99 GB BF16** draft checkpoint (`incoai/Inkling-2-Mini-DFlash2`) alongside the base checkpoint (whereas Inkling-2-Mini's built-in DSpark drafter ships inside the base model).
@@ -80,10 +80,14 @@ Hardware: ASUS WRX80E-SAGE, Threadripper PRO 3955WX, RTX 3090s at 330 W (+75/196
 
 | Rig | Benchmark | DSpark (`k=7`) | DFlash2 (`k=7, win=2048`) | Gain | TTFT | Peak Temp | LocalMaxxing ID |
 |---|---|---:|---:|---:|---:|---:|---|
-| 4x RTX 3090 (TP4, 1M) | `reasoning-v1` | 327.9 tok/s | **402.1 tok/s** *(413.0 warm)* | **+22.6%** | 100.0 ms | 43 C | `cmx222hl2010ymi01bwkbljs3` |
+| 4x RTX 3090 (TP4, 1M) | `reasoning-v1` | 327.9 tok/s | **425.3 tok/s** | **+29.7%** | 104.9 ms | 49 C | `cmx29c2760086qv01hb3hqzed` |
 | 4x RTX 3090 (TP4, 1M) | `code-v1` | 353.4 tok/s | **363.3 tok/s** *(381.2 warm)* | **+2.8%** | 104.2 ms | 46 C | `cmx222ret0111mi011t1vfqmw` |
+| 4x RTX 3090 (TP4, 1M) | KV-Cache 16K to 900K | 237.9 to 117.9 tok/s | **277.9 to 156.6 tok/s** | **+16.8% to +32.8%** | 127 to 3,594 ms | 69 C | `cmx29hxhk...` to `cmx2ajbhm...` (6/6) |
+| 4x RTX 3090 (TP4, 1M) | 18-Cell Matrix (`c=4` 0/128K/256K) | 458.5 tok/s (`c=4`) | **494.8 / 416.0 / 337.5 tok/s** (16K prefill 10,623) | **+7.9%** | - | 69 C | `cmx29xjn4003ipa01y7jq3lil` |
 | 2x RTX 3090 (TP2, 262K) | `reasoning-v1` | 222.6 tok/s | **342.9 tok/s** | **+54.0%** | 100.5 ms | 53 C | `cmx24gbgw000kmr01msq3270c` |
-| 2x RTX 3090 (TP2, 262K) | `code-v1` | 228.7 tok/s | **278.7 tok/s** *(329.4 warm)* | **+21.9%** | 99.6 ms | 58 C | `cmx24gohu000nmr01jjydofmo` |
+| 2x RTX 3090 (TP2, 262K) | `code-v1` | 228.7 tok/s | **314.5 tok/s** *(329.4 warm)* | **+37.5%** | 99.7 ms | 59 C | `cmx2a4fdx0059pa01pdpmk5an` |
+| 2x RTX 3090 (TP2, 262K) | KV-Cache 16K to 200K | 175.2 to 121.8 tok/s | **228.5 to 171.2 tok/s** | **+30.4% to +40.6%** | 157 to 712 ms | 63 C | `cmx2a631t...` to `cmx2a6aj9...` (4/4) |
+| 2x RTX 3090 (TP2, 262K) | 12-Cell Matrix (`c=4` 0/16K/64K) | - | **408.8 / 346.8 / 320.4 tok/s** (64K prefill 8,449) | - | - | 76 C | `cmx2aex0p00b6pa01mg8ktwyt` |
 
 ---
 
