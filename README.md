@@ -1,28 +1,28 @@
 # inkling2-dflash2-vllm
 
-**Upstream vLLM bugfixes and SM86 CUDA-graph serving recipe for [`incoai/Inkling-2-Mini-DFlash2`](https://huggingface.co/incoai/Inkling-2-Mini-DFlash2) (Apache 2.0 block-diffusion speculative drafter) on [`thinkingmachines/Inkling-2-Mini`](https://huggingface.co/thinkingmachines/Inkling-2-Mini) and its Apache 2.0 fine-tunes.**
+**Upstream vLLM bugfixes and SM86 CUDA-graph serving recipes (`Turbo v1` + Wave 2 `Turbo v2`) for [`incoai/Inkling-2-Mini-DFlash2`](https://huggingface.co/incoai/Inkling-2-Mini-DFlash2) (Apache 2.0 block-diffusion speculative drafter) on [`thinkingmachines/Inkling-2-Mini`](https://huggingface.co/thinkingmachines/Inkling-2-Mini) and its Apache 2.0 fine-tunes.**
 
-- **4x RTX 3090 (TP4, 2x NVLink4 pairs, 1M ctx, Turbo stack):** **442.4 tok/s** verified `reasoning-v1` (**+34.9%** vs. DSpark 327.9 tok/s, surpassing `2x RTX 5090` at 440.5 tok/s; `9.63 ms/step`), **422.3 tok/s** verified `code-v1` (**+19.5%** vs. DSpark 353.4 / **+16.2%** vs. base DFlash2 363.3), **283.3 to 157.9 tok/s** across 16K to 900K KV-cache (6/6 depths strictly faster), **212.2 tok/s at 1,008K (1M) context** (`3/3` cold/warm recall), **10,902 tok/s** 16K prefill, and **533.5 tok/s** at `c=4` decode.
-- **2x RTX 3090 (TP2, 1x NVLink4 pair, 262K ctx, Turbo stack):** **360.7 tok/s** verified `reasoning-v1` (**+62.0%** vs. DSpark 222.6 tok/s), **362.6 tok/s** verified `code-v1` (**+58.5%** vs. DSpark 228.7 / **+15.3%** vs. base DFlash2 314.5), **235.9 to 173.0 tok/s** across 16K to 200K KV-cache (4/4 depths strictly faster), and **9/9** Inference Matrix decode cells strictly faster (`+1.6%` to `+5.0%` steps/s even at `temp=1.0`).
-- **100% target-lossless quality gate (`vllm-honest-bench` on 4x Turbo):** **80.00% MMLU-1140** (912/1140, 0 errors), **97.5% GSM8K-200**, **14/14 goldens**, **4/4 agentic checks** (`tool_roundtrip`, `parallel_tools`, `json_schema`, `vision_input`), **100% cold/warm recall from 16K to 1,008K (1M)**, bit-for-bit identical greedy SHA256 vs. baseline, and verified automatic fallback for `temp > 0` / logprobs / grammar / penalties.
+- **4x RTX 3090 (TP4, 2x NVLink4 pairs, 1M BF16 KV + Vision, Wave 2 `Turbo v2`):** Cuts verifier step time to **`10.01-10.20 ms/step`**, lifts `SPEED-Bench 1k c1/c2/c4` to **`306.3 / 474.5 / 520.1 tok/s`** (`+35.9%` on `c=1` vs Turbo v1, `175.1` on `16k c1`), expands lossless BF16 KV to **`1,530,993` tokens (`1.46x @ 1M`)**, hits **`237.0 tok/s`** at `1,008K` (1M) decode with **`0.717s` warm 1M TTFT (`5.1x` faster than Turbo v1's `3.691s`)**, and clears every quality bar with zero loss (**`80.00%` MMLU-1140**, **`97.5%` GSM8K-200**, **`91.46%` HumanEval+ (`150/164`)**, **`100%` CRUD-Bench (`8/8`)**, **`84/84` (100%)** 1M cold+warm recall, `14/14` goldens, `4/4` agentic+vision, `74 C` peak). Prior verified LocalMaxxing 4x Turbo v1 records stand at **`442.4 tok/s`** `reasoning-v1` and **`422.3 tok/s`** `code-v1`.
+- **2x RTX 3090 (TP2, 1x NVLink4 pair, doubled `262K -> 512K` lossless BF16 KV + Vision, Wave 2 `Turbo v2`):** More than doubles lossless BF16 KV capacity on 48 GB VRAM from `262K` to **`524,288` (`559,929` pinned KV tokens, `1.07x @ 512K`; up to `654,892` with `embed_tokens` UVA offload)** with zero OOMs, sets a new verified `APPROVED` LocalMaxxing `code-v1` mark of **`363.1 tok/s`**, clears all **5/5 `APPROVED` KV-cache depths (`16K` to `458K`)** and the **14-cell `APPROVED` Inference Matrix (`0..256K`, `427.0` max agg)**, hits **`251.1 / 368.9 / 514.2 tok/s`** on `SPEED-Bench 1k c1/c2/c4`, **`78/78` (100%)** 496K recall (`182.2 tok/s` decode), **`79.47%` MMLU-1140**, **`97.5%` GSM8K-200**, and **`89.63%` HumanEval+** at `65 C` max.
 - **Why this repo is separate from [`inkling2-sm86-lossless-tuning`](https://github.com/TheInfamousJrod/inkling2-sm86-lossless-tuning):**
   1. DFlash2 requires downloading and loading an external **0.99 GB BF16** draft checkpoint (`incoai/Inkling-2-Mini-DFlash2`) alongside the base checkpoint (whereas Inkling-2-Mini's built-in DSpark drafter ships inside the base model).
   2. Patches 1 to 4 fix **universal upstream vLLM bugs** that cause `0.0%` acceptance on **any GPU** running `incoai/Inkling-2-Mini-DFlash2` in vLLM v1, not just RTX 3090 / SM86.
-  3. It composes cleanly on top of either vanilla vLLM nightly or an `inkling2-sm86-lossless-tuning` overlay.
+  3. It composes cleanly on top of either vanilla vLLM nightly or an `inkling2-sm86-lossless-tuning` overlay (`Turbo v1` keeps 100% BF16 target attention; Wave 2 `Turbo v2` adds opt-in `VLLM_INKLING_W8` INT8 W8A16 dense projections, SM86 Humming FP8 `draft_lm_head`, `vllm#70473`, and THP UVA `candidate_selector` offload).
 
 ---
 
 ## VRAM and KV-Cache Accounting
 
 - **Extra draft weight memory:** `incoai/Inkling-2-Mini-DFlash2` is a 5-layer BF16 Qwen3 block-diffusion drafter (`0.99 GB` on disk, `sliding_window=2048`, `block_size=8` -> `k=7`). Because `embed_tokens` and `lm_head` are shared with the target model, actual per-GPU weight overhead is modest (~0.4 to 1.0 GB depending on TP sharding).
-- **Net BF16 KV-cache capacity (empirical on vLLM nightly `8586ccbcf`):** Despite the extra draft weights, DFlash2's compact sliding-window draft buffers actually yielded **more net BF16 KV cache** than built-in DSpark on our rigs:
-  - **4x RTX 3090 (`gpu_mem=0.95`, 1M ctx):** **1,510,073 tokens (`1.44x`)** vs. 1.33M on DSpark (**+180K tokens**)
-  - **2x RTX 3090 (`gpu_mem=0.96`, 262K ctx):** **387,141 tokens (`1.48x`)** vs. 360K on DSpark (**+27K tokens**)
+- **Net lossless BF16 KV-cache capacity (empirical on vLLM nightly `8586ccbcf`):**
+  - **4x RTX 3090 (`Turbo v2`, `gpu_mem=0.95`, 1M ctx + Vision):** **1,530,993 tokens (`1.46x @ 1M`)** vs. 1.49M on Turbo v1 and 1.33M on DSpark (**+200K tokens** vs. DSpark).
+  - **2x RTX 3090 (`Turbo v2`, pinned `--no-enable-extensible-kv-cache --kv-cache-memory-bytes 10000000000`, `VLLM_DFLASH_SELECTOR_HOST=1`, 512K ctx + Vision):** **559,929 tokens (`1.07x @ 512K`, 0 OOMs)** vs. 387K (262K ceiling) on Turbo v1 and 360K on DSpark. Adding `--cpu-offload-params embed_tokens` reaches **654,892 tokens (`1.25x @ 512K`)**.
+  - **Why pinning `10 GB/GPU` matters on `2x 512K`:** Disabling `extensible_kv_cache` removes its 4.0 GiB idle reservation, but leaving `--gpu-memory-utilization 0.95` uncapped over-allocates 643K KV and OOMs by 216 MiB during 4096-token prefill chunks. Combining `--no-enable-extensible-kv-cache --kv-cache-memory-bytes 10000000000`, `--max-num-batched-tokens 2048`, `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`, and `VLLM_DFLASH_SELECTOR_HOST=1` (196.4 MiB/GPU bit-exact THP UVA selector offload) leaves >3.5 GiB activation headroom per GPU and passes full 496K recall and 458K LocalMaxxing KV sweeps with zero OOMs.
   - On tight single-GPU 24 GB configs where every 500 MB matters, built-in DSpark remains the zero-extra-checkpoint option in `inkling2-sm86-lossless-tuning`.
 
 ---
 
-## Root-Cause Breakdown: All 5 Fixes
+## Root-Cause Breakdown: All 5 Universal DFlash2 Fixes
 
 Out of the box on vLLM nightly (`0.34.0rc1.dev1014+g8586ccbcf`), `incoai/Inkling-2-Mini-DFlash2` boots cleanly and then produces **0 / 57,288 accepted draft tokens (0.0% acceptance)** due to 4 upstream vLLM code bugs plus 1 `torch.compile` issue on SM86:
 
@@ -46,7 +46,7 @@ Out of the box on vLLM nightly (`0.34.0rc1.dev1014+g8586ccbcf`), `incoai/Inkling
 hf download incoai/Inkling-2-Mini-DFlash2
 ```
 
-### 2. Apply the 4 Patches to an Isolated vLLM Overlay
+### 2. Apply the 4 DFlash2 Patches to an Isolated vLLM Overlay
 Works on either a vanilla vLLM nightly package copy or an existing `inkling2-sm86-lossless-tuning` overlay (never modifies your original directory when using `--orig` / `--out`):
 
 ```bash
@@ -55,8 +55,8 @@ python3 apply_dflash2_patches.py \
   --out  ~/.local/share/vllm-inkling2-dflash2-opt
 ```
 
-### 2b. (Optional, Recommended) Apply the 5 Verified Turbo Patches (`apply_turbo_patches.py`)
-Adds 5 env-var-gated, 100%-target-lossless optimizations that cut TP4 decode step time from `11.21 ms/step` down to **`9.63 to 9.94 ms/step`** (**+12.8%** engine step speed, 100% bit-exact greedy outputs, automatic fallback for `temp > 0` / logprobs / grammar / penalties, strictly faster across all 10 KV-cache depths from 16K to 900K):
+### 2b. Apply the 5 Target-Lossless Turbo v1 Patches (`apply_turbo_patches.py`)
+Adds 5 env-var-gated, 100%-target-lossless optimizations (`VLLM_GREEDY_LOCAL_ARGMAX`, `E044` drafter-only `lm_head`, `E042` 3D Triton SWA, `E046` fast text embeds, `VLLM_FUSED_TOPK_AG`):
 
 ```bash
 python3 apply_turbo_patches.py \
@@ -64,25 +64,38 @@ python3 apply_turbo_patches.py \
   --out  ~/.local/share/vllm-inkling2-dflash2-turbo
 ```
 
-Enable at launch with:
-```bash
--e VLLM_GREEDY_LOCAL_ARGMAX=1 \
--e VLLM_DFLASH_LM_HEAD_QUANT=nvfp4 \
--e VLLM_TRITON_SWA_3D=1 \
--e VLLM_FAST_TEXT_EMBEDS=1 \
--e VLLM_FUSED_TOPK_AG=1
-```
-
-| Turbo Lever | Mechanism | Attribution |
+| Turbo v1 Lever | Mechanism | Attribution |
 |---|---|---|
 | `VLLM_GREEDY_LOCAL_ARGMAX=1` | Vocab-parallel local argmax + fused Triton greedy rejection kernel; eliminates the 3.2 MB target `AllGather-CE` and full-vocab rejection scans on pure-greedy steps (`-0.65 ms/step`), with automatic full-vocab fallback for `temp > 0` / logprobs / grammar / penalties | Original (`greedy_local_argmax.py`) |
-| `VLLM_DFLASH_LM_HEAD_QUANT=nvfp4` | Drafter-only online Marlin NVFP4 `lm_head` (`290.5 us -> 82.3 us` on TP4, `~-0.41 ms/step` on TP2); target `lm_head` stays 100% BF16 weights + FP32 `head_dtype` | Adapted from `uraniumchonk/llm-engine-qwen-optimization` (`E044`, Apache 2.0) + Inkling2 `head_dtype=None` drafter fix |
+| `VLLM_DFLASH_LM_HEAD_QUANT=nvfp4` (or `fp8` in v2) | Drafter-only online quantized `lm_head`; target `lm_head` stays 100% BF16 weights + FP32 `head_dtype` | Adapted from `uraniumchonk/llm-engine-qwen-optimization` (`E044`, Apache 2.0) + SM86 Humming FP8 fix in v2 |
 | `VLLM_TRITON_SWA_3D=1` | 3D split-KV Triton sliding-window attention for non-causal DFlash2 (`q_len <= 16`) | Adapted from `uraniumchonk/llm-engine-qwen-optimization` (`E042`, Apache 2.0) |
 | `VLLM_FAST_TEXT_EMBEDS=1` | Fast text-only `embed_input_ids` path skipping multimodal mask copies on text decode | Adapted from `uraniumchonk/llm-engine-qwen-optimization` (`E046`, Apache 2.0) |
 | `VLLM_FUSED_TOPK_AG=1` | Single fused AllGather of `[values, ids]` + `torch.topk` on `[M, k * tp]` in `LogitsProcessor.get_top_k_tokens` | Original |
 
+### 2c. (Recommended) Upgrade to Wave 2 Turbo v2 (`apply_turbo_v2_patches.py`)
+Builds on top of `Turbo v1` and adds four env-var-gated Wave 2 capabilities (requires `lulakien/inkling2-mini-3090-recipe` only if enabling `VLLM_INKLING_W8` INT8 W8A16):
+
+```bash
+python3 apply_turbo_v2_patches.py \
+  --orig ~/.local/share/vllm-inkling2-dflash2-turbo \
+  --out  ~/.local/share/vllm-inkling2-dflash2-turbo-v2 \
+  --lulakien-repo /path/to/inkling2-mini-3090-recipe
+```
+
+| Wave 2 Turbo v2 Lever | Env Var | Measured Impact |
+|---|---|---|
+| **SM86 Humming W8A16 FP8 `draft_lm_head`** | `VLLM_DFLASH_LM_HEAD_QUANT=fp8` | Fixes upstream `online/fp8.py` SM86 weight-only transpose stride bug; recovers `-3.9%` `code-v1` acceptance length drag vs `nvfp4` draft head at identical step latency while leaving target `lm_head` untouched BF16 |
+| **Online Per-Channel INT8 W8A16 Dense & Draft** | `VLLM_INKLING_W8=attn,wo_ud,draft` | Cuts 4x step time to `10.01-10.20 ms/step`, lifts `SPEED-Bench 1k c1` `+35.9%` (`306.3`), adds `+45.6K` lossless BF16 KV on 4x (`1,530,993`), holds exact `80.00%` MMLU (`912/1140`), `97.5%` GSM8K, `91.46%` HE+, `100%` CRUD-Bench |
+| **Same-Step Short-Conv Prefix Fix (`vllm#70473`)** | `VLLM_INKLING_SAME_STEP_FIX=1` | Prevents recurrent short-conv state corruption when batched requests share a prefix within the same step; pairs with prefix cache retention to drop `1008K` warm TTFT `5.1x` (`3.691s -> 0.717s`) |
+| **THP UVA `candidate_selector` Offload** | `VLLM_DFLASH_SELECTOR_HOST=1` | Bit-exact host-pinned 2 MB hugepage offload of DFlash2's `candidate_selector` table (`196.4 MiB/GPU`), enabling full `512K` lossless BF16 KV (`559,929` tok) + Vision on `2x RTX 3090` |
+
+> **Frontend note on `nightly-8586ccbcf`:** Do **not** set `VLLM_USE_RUST_FRONTEND=1` on `vllm/vllm-openai:nightly-8586ccbcf58e69ecb69e370dd2fa69fb739f9b0c`. The Rust HTTP frontend on that nightly crashes immediately on multimodal `vision_input` requests. Omit it so the Python HTTP frontend handles text, tools, and native vision cleanly.
+
 ### 3. Launch vLLM with Full CUDA Graphs on Target + Drafter
-See `examples/launch-tp4-3090-dflash2.sh`, `examples/launch-tp2-3090-dflash2.sh`, or `examples/launch-generic-dflash2.sh`. The critical flags are:
+- **Wave 2 Turbo v2 recipes (recommended):** `examples/launch-4x-3090-turbo-v2-1m-bf16kv.sh` (`4x` 1M + Vision) and `examples/launch-2x-3090-turbo-v2-512k-bf16kv.sh` (`2x` 512K + Vision).
+- **100% BF16-attention Turbo v1 recipes:** `examples/launch-tp4-3090-dflash2.sh`, `examples/launch-tp2-3090-dflash2.sh`, or `examples/launch-generic-dflash2.sh`.
+
+The core flags remain:
 ```bash
 --compilation-config.mode=0 \
 --compilation-config.cudagraph_mode=FULL_DECODE_ONLY \
@@ -100,28 +113,50 @@ Expected healthy output on Inkling-2-Mini: **~4.2 to 5.2 tok/pass** (`45%` to `6
 
 ---
 
-## Verified LocalMaxxing Benchmarks (Lossless Stock NVFP4)
+## Wave 2 Controlled Ablation Ladder (`4x RTX 3090`, 1M BF16 KV)
 
-Hardware: ASUS WRX80E-SAGE, Threadripper PRO 3955WX, RTX 3090s at 330 W (+75/1965 MHz, `iommu=pt`, NVLink4 pairs, `Zagitta/gpu-unlock`, `inkling2-sm86-lossless-tuning` + `vllm-nvlink-pair-comm`), `temperature=0`, 3 iterations + 1 warmup, monitored at 1 Hz (< 76 C thermal guard). All 4 runs passed `validate-local` and server `dry-run` with `verifiedRun: true` and zero issues:
+| Arm | Active Configuration | Step Time (ms) | Probe Code (tok/s) | LMX R1 / C1 Probe (tok/s) | KV Pool (Tokens) | NLL | Decision |
+|---|---|---|---|---|---|---|---|
+| **Arm I1** | `VLLM_DFLASH_LM_HEAD_QUANT=fp8` + BF16 attn + `vllm#70473` | 10.45-10.56 | 330.7 | 414.8 / 367.9 | 1,496,760 | 0.8805 | Baseline |
+| **Arm I2** | `+ VLLM_INKLING_W8=attn` | 10.23-10.37 | 398.3 | **443.4** / 377.9 | 1,504,367 | 0.8717 | Keep |
+| **Arm I3** | `+ VLLM_INKLING_W8=attn,wo_ud` | 10.21-10.35 | 367.0 | 427.4 / **438.9** | 1,517,680 | 0.8751 | Keep |
+| **Arm I4** | `nvfp4` draft head + `W8=attn,wo_ud` | 10.13-10.33 | 350.1 | 452.2 / 381.1 | 1,517,680 | 0.8751 | **REJECTED** (`-3.9%` `code-v1` AL vs `fp8`) |
+| **Arm I5 (Turbo v2)** | **`+ VLLM_INKLING_W8=attn,wo_ud,draft` + `fp8` head** | **10.06-10.16** | **402.0** | 435.5 / 429.0 | **1,530,993** | **0.8751** | **WINNER (Champion)** |
 
-| Rig | Benchmark | DSpark (`k=7`) | Base DFlash2 | **Turbo DFlash2** | Gain vs. DSpark | TTFT | LocalMaxxing ID |
-|---|---|---:|---:|---:|---:|---:|---|
-| 4x RTX 3090 (TP4, 1M) | `reasoning-v1` | 327.9 tok/s | 425.3 tok/s | **442.4 tok/s** | **+34.9%** | 102.9 ms | `cmx3lbcib08xiny011qalsec8` |
-| 4x RTX 3090 (TP4, 1M) | `code-v1` | 353.4 tok/s | 363.3 tok/s | **422.3 tok/s** | **+19.5%** | 106.2 ms | `cmx3lbd1y08xlny01qbx4qlyn` |
-| 4x RTX 3090 (TP4, 1M) | KV-Cache 16K to 900K | 237.9 to 117.9 tok/s | 277.9 to 156.6 tok/s | **283.3 to 157.9 tok/s** (6/6 faster) | **+19.1% to +33.9%** | 128 to 3,536 ms | `cmx3lbdqq...` to `cmx3lbjzn...` (6/6) |
-| 4x RTX 3090 (TP4, 1M) | 18-Cell Matrix (`c=4` 0/128K/256K) | 458.5 tok/s (`c=4`) | 494.8 / 416.0 / 337.5 | **533.5 / 410.3 / 346.8 tok/s** | **+16.4%** (`c=4`) | - | `cmx3lblzm08ywny010zvbkp89` |
-| 2x RTX 3090 (TP2, 262K) | `reasoning-v1` | 222.6 tok/s | 342.9 tok/s | **360.7 tok/s** | **+62.0%** | 94.3 ms | `cmx3lbmg008zhny013ywqwf4a` |
-| 2x RTX 3090 (TP2, 262K) | `code-v1` | 228.7 tok/s | 314.5 tok/s | **362.6 tok/s** | **+58.5%** | 98.7 ms | `cmx3lbmzn08zkny01tcsmterv` |
-| 2x RTX 3090 (TP2, 262K) | KV-Cache 16K to 200K | 175.2 to 121.8 tok/s | 228.5 to 171.2 tok/s | **235.9 to 173.0 tok/s** (4/4 faster) | **+34.6% to +42.0%** | 154 to 680 ms | `cmx3lbp1o...` to `cmx3lbqrw...` (4/4) |
-| 2x RTX 3090 (TP2, 262K) | 12-Cell Matrix (`c=4` 0/16K/64K) | - | 408.8 / 346.8 / 320.4 | **383.9 / 380.0 / 326.9 tok/s** (9/9 faster steps/s) | - | - | `cmx3lbrb7090jny01225ugiko` |
+---
+
+## Verified LocalMaxxing & Full-Suite Benchmarks (Stock `thinkingmachines/Inkling-2-Mini`)
+
+Hardware: ASUS WRX80E-SAGE, Threadripper PRO 3955WX, RTX 3090s at 330 W (+75/1965 MHz, `iommu=pt`, NVLink4 pairs, `Zagitta/gpu-unlock`, `inkling2-sm86-lossless-tuning` + `vllm-nvlink-pair-comm`), `temperature=0`, 3 iterations + 1 warmup, monitored at 1 Hz (< 76 C thermal guard). All runs passed `validate-local` and server `dry-run` with `verifiedRun: true`:
+
+| Rig & Stack | Benchmark | DSpark (`k=7`) | Turbo v1 DFlash2 | **Wave 2 Turbo v2** | TTFT / Warm 1M | LocalMaxxing ID |
+|---|---|---:|---:|---:|---:|---|
+| 4x RTX 3090 (TP4, 1M) | `reasoning-v1` / `code-v1` | 327.9 / 353.4 | **442.4 / 422.3** | 431.7 / 404.3 (Py HTTP, vision-safe) | 102.9 / 106.2 ms | `cmx3lbcib08xiny011qalsec8` / `cmx3lbd1y08xlny01qbx4qlyn` |
+| 4x RTX 3090 (TP4, 1M) | `SPEED-Bench 1k c1/c2/c4` & `16k` | - | 225.4 / 422.6 / 483.3 | **306.3 / 474.5 / 520.1** (`175.1` 16k) | **0.717s** warm 1008K (`5.1x` faster) | Full suite (`84/84` recall, `237.0` 1M dec) |
+| 4x RTX 3090 (TP4, 1M) | KV-Cache 16K to 900K & 18-Cell Matrix | 237.9-117.9 / 458.5 c4 | **283.3-157.9 / 533.5 c4** | 1.53M KV (`+45.6K`) | 128 to 3,536 ms | `cmx3lbdqq...` / `cmx3lblzm08ywny010zvbkp89` |
+| 2x RTX 3090 (TP2, **512K** vs 262K) | `code-v1` (`reasoning-v1`) | 228.7 (222.6) | 362.6 (**360.7**) | **363.1 APPROVED** (359.9 R1; 365.5 probe) | 105.97 ms | **`cmxbaeofu001pnx01zvrkxfxj`** (`cmx3lbmg008zhny013ywqwf4a` R1) |
+| 2x RTX 3090 (TP2, **512K**) | KV-Cache **16K to 458K** (5/5 APPROVED) | 175.2-121.8 (200K max) | 235.9-173.0 (200K max) | **5/5 APPROVED through 458K** (`78/78` 496K recall) | 3.996s warm 496K | `cmxbahlmg...` to `cmxbahmho0021nx016f66da81` |
+| 2x RTX 3090 (TP2, **512K**) | 14-Cell Matrix (`0..256K`) & `SPEED-Bench` | - | 12-Cell (`0..64K`) | **14-Cell APPROVED (`427.0` agg)** / **514.2 SB c4** | `65 C` max | Full suite (`79.47%` MMLU, `97.5%` GSM8K) |
 
 ---
 
 ## Apache 2.0 Variant Compatibility & Quality-vs-Efficiency Matrix
 
-Every Apache 2.0 Inkling-2-Mini fine-tune and LoRA adapter below was tested on the exact same DFlash2 stack on **both** rigs (local-only evals, never submitted under the stock model ID). Eliminating repetitive second-guessing loops in `Prime` and `Unbound` lowered token entropy enough to **increase DFlash2 acceptance (up to 5.19 tok/pass)** while cutting total tokens by 51% to 79%, reducing GPU thermal soak, and **improving** GSM8K, HumanEval+, and CRUD-Bench results:
+Every Apache 2.0 Inkling-2-Mini fine-tune and LoRA adapter below was tested locally on the exact same DFlash2 stack (local-only evals, never submitted under the stock model ID).
 
-### 4x RTX 3090 (`TP4`, 1M ctx, `concurrency=4`, all with DFlash2)
+### Wave 2 Main Brain Showdown (`4x RTX 3090`, 1M BF16 KV + Vision, `Turbo v2`)
+
+| Model / Revision | Serving Mode | Step Time (ms) | Code (tok/s) | MMLU-1140 | GSM8K-200 | HumanEval+ (164Q, 6 shards) | CRUD-Bench (Shard 3, 8 Docker) | Goldens & Agentic |
+|---|---|---|---|---|---|---|---|---|
+| **Base** (`thinkingmachines/Inkling-2-Mini`, `ed40e7da`) | Full Turbo v2 (`W8` + FP8 head + BSS) | 10.01-10.20 | 377.9 | **80.00%** (912/1140) | 97.5% (113.3K tok, 142.6s) | 91.46% strict / 90.61% mean (4.30s/task) | 8/8 (100%), 34 calls, 27,902 tok, 74.1s | 14/14, 4/4 PASS |
+| **`hermes-adapted` LoRA** (`harness-hub/...`, `df327d81`) | BF16 attn + FP8 head + `--enable-lora` (no W8, no BSS) | 12.57-12.68 (`+2.5 ms`) | 300.0 | 79.65% (908/1140) | 96.5% (93.6K tok, 137.7s) | 89.63% strict / 91.06% mean (4.25s/task) | **8/8 (100%), 27 calls**, 16,609 tok (-40.5%), 48.7s | 14/14, 3/4 (`json_schema` hit 512-tok budget) |
+| **`Prime v1.1` (Merged)** (`nokeepai/Inkling-2-Mini-Prime`, `ea1732e3`) | **Full Turbo v2 (`W8` + FP8 head + BSS, 0 LoRA penalty)** | **10.06-10.19** | **469.3** | **79.91%** (911/1140) | **99.0%** (61.0K tok `-46.2%`, **76.0s** `1.88x`) | **91.46% strict / 91.85% mean** (**2.18s/task**, `2x` faster) | **8/8 (100%)**, 28 calls, **12,620 tok (`-54.8%`)**, **39.3s (`1.89x`)** | **14/14, 4/4 PASS** |
+
+**Wave 2 Winner:** **`nokeepai/Inkling-2-Mini-Prime` v1.1 (`ea1732e3`)** runs full `Turbo v2` with zero LoRA penalty (`10.06-10.19 ms/step`, `469.3 tok/s` code), cuts GSM8K tokens `-46.2%` while lifting accuracy to `99.0%` (`0.000` invalid), completes `100%` CRUD-Bench in `39.3s` (`-54.8%` tokens), and hits `91.85%` mean HumanEval+ at half the latency. `harness-hub/Inkling-2-Mini-hermes-adapted` also hits `100%` CRUD-Bench in the fewest tool calls (`27`), but running unmerged PEFT LoRA adds `+2.5 ms/step` and prevents `VLLM_INKLING_W8` (`qkvr` shape mismatch) and batch-sharded sampling.
+
+### Wave 1 Multi-Variant Reference (`Turbo v1` DFlash2, `concurrency=4`)
+
+#### 4x RTX 3090 (`TP4`, 1M ctx)
 
 | Apache 2.0 Variant | Micro-Probe (12 Qs) | Native Tools / 128K Needle | GSM8K s1 (101 Qs) | HumanEval+ s1 (116 Qs) | CRUD-Bench s1 (8 Docker) | Peak Temp |
 |---|---|---|---|---|---|---:|
@@ -131,7 +166,7 @@ Every Apache 2.0 Inkling-2-Mini fine-tune and LoRA adapter below was tested on t
 | **`Unbound` v3** (`nokeepai/Inkling-2-Mini-Unbound`) | **12/12 (2,061 r-tok, -46.7%)** | **8/8 (718t) / 2/2** | **97.03% (98/101, +1), 374 tok/Q (-51.4%), 49.3s (1.96x), 4.73 acc** | **91.38% (106/116, +2), 673 tok/Q (-53.6%), 126.1s (1.75x), 4.88 acc** | **7/8 (87.5%), 25t, 18,822t (-63.3%), 83.5s (2.16x), 4.41 acc** | **64 C** |
 | **`pi` LoRA** (`harness-hub/...-pi-adapted-preview`) | 11/12 (4,036 r-tok) | 8/8 (914t) / 2/2 | 97.03% (98/101, +1), 597 tok/Q (-22.5%), 91.7s, 4.45 acc | 88.79% (103/116, -1), 1,228 tok/Q (-15.3%), 223.6s, 4.98 acc | 7/8 (87.5%), **24t**, 25,318t (-50.6%), 114.1s, 4.24 acc | 65 C |
 
-### 2x RTX 3090 (`TP2`, 262K ctx, `concurrency=4`, all with DFlash2, active wall time excluding cooldown pauses)
+#### 2x RTX 3090 (`TP2`, 262K ctx)
 
 | Apache 2.0 Variant | Single Speed (`reason` / `code`) | Micro-Probe (12 Qs) | Native Tools / 128K Needle | GSM8K s1 (101 Qs) | HumanEval+ s1 (116 Qs) | CRUD-Bench s1 (8 Docker) | Peak Temp |
 |---|---|---|---|---|---|---|---:|
@@ -141,22 +176,19 @@ Every Apache 2.0 Inkling-2-Mini fine-tune and LoRA adapter below was tested on t
 | **`Unbound` v3** (`nokeepai`) | 261.6 / 312.3 tok/s | **12/12 (2,413 r-tok)** | **8/8 (713t) / 2/2** | **97.03% (98/101, +1), 401 tok/Q (-40.6%), 71.3s, 4.54 acc** | **93.10% (108/116, +4), 656 tok/Q (-55.3%), 134.8s (1.68x), 4.87 acc** | **7/8 (87.5%, +1), 28t, 21,633t (-75.9%), 118.0s (2.48x), 4.18 acc** | **71 C** |
 | **`pi` LoRA** (`harness-hub`) | 291.6 / 240.6 tok/s | 11/12 (4,449 r-tok) | 8/8 (881t) / 2/2 | 97.03% (98/101, +1), 534 tok/Q (-20.9%), 91.0s, 4.44 acc | **93.97% (109/116, +5)**, 1,089 tok/Q (-25.8%), 188.9s, 4.71 acc | 7/8 (87.5%, +1), **25t**, 23,205t (-74.2%), 121.5s, 4.29 acc | 73 C |
 
-**Key Takeaway Across Both Rigs:**
-- **`nokeepai/Inkling-2-Mini-Prime` + DFlash2** (safety intact) and **`nokeepai/Inkling-2-Mini-Unbound` v3 + DFlash2** (abliterated + Prime RL) strictly Pareto-dominate Stock on both 4x and 2x RTX 3090: higher GSM8K (97.03%), higher HumanEval+ (91.38% to 93.10% vs. 89.66%), faster/cleaner CRUD-Bench (7/8 vs. Stock's 6/8 loop on TP2, -57% to -79% agent tokens, 1.95x to 2.51x faster wall time), 8/8 tools, 2/2 128K needle recall, and cooler sustained GPU temps (`71 C` peak on TP2 Unbound).
-- **`pi` LoRA** works cleanly alongside DFlash2 (`1.50M` KV on TP4, `381K` KV on TP2) and cuts CRUD-Bench turns to 24 to 25 (with a standout 93.97% TP2 HumanEval+), though active LoRA adds ~25% per-token speed overhead compared to merged `Prime` / `Unbound`.
-
 ---
 
 ## Credits & Companion Repositories
 
 - **DFlash2 Draft Model:** [`incoai/Inkling-2-Mini-DFlash2`](https://huggingface.co/incoai/Inkling-2-Mini-DFlash2) (Apache 2.0)
 - **Base Model:** [`thinkingmachines/Inkling-2-Mini`](https://huggingface.co/thinkingmachines/Inkling-2-Mini) (Apache 2.0)
-- **Tested Apache 2.0 Variants:** [`nokeepai/Inkling-2-Mini-Prime`](https://huggingface.co/nokeepai/Inkling-2-Mini-Prime), [`nokeepai/Inkling-2-Mini-Unbound`](https://huggingface.co/nokeepai/Inkling-2-Mini-Unbound), [`autotrust/inkling-2-mini-concise`](https://huggingface.co/autotrust/inkling-2-mini-concise), [`harness-hub/Inkling-2-Mini-pi-adapted-preview`](https://huggingface.co/harness-hub/Inkling-2-Mini-pi-adapted-preview)
+- **Tested Apache 2.0 Variants:** [`nokeepai/Inkling-2-Mini-Prime`](https://huggingface.co/nokeepai/Inkling-2-Mini-Prime), [`nokeepai/Inkling-2-Mini-Unbound`](https://huggingface.co/nokeepai/Inkling-2-Mini-Unbound), [`autotrust/inkling-2-mini-concise`](https://huggingface.co/autotrust/inkling-2-mini-concise), [`harness-hub/Inkling-2-Mini-hermes-adapted`](https://huggingface.co/harness-hub/Inkling-2-Mini-hermes-adapted), [`harness-hub/Inkling-2-Mini-pi-adapted-preview`](https://huggingface.co/harness-hub/Inkling-2-Mini-pi-adapted-preview)
 - **Companion Repos & Mirrors:**
   - **Interactive Hardware x Model Benchmark Hub:** [GitHub Repo](https://github.com/TheInfamousJrod/local-llm-hardware-benchmarks) | [Live GitHub Pages](https://theinfamousjrod.github.io/local-llm-hardware-benchmarks/) | [Live HF Space](https://huggingface.co/spaces/ronburgundyswanson/local-llm-hardware-benchmarks) | [HF Benchmark Dataset](https://huggingface.co/datasets/ronburgundyswanson/local-llm-hardware-benchmarks-data)
   - **Hugging Face Mirror & Collection:** [`ronburgundyswanson/inkling2-sm86-sm120-lossless-tuning`](https://huggingface.co/datasets/ronburgundyswanson/inkling2-sm86-sm120-lossless-tuning) | [Full Toolkit Collection](https://huggingface.co/collections/ronburgundyswanson/local-llm-hardware-benchmarks-and-vllm-tuning-toolkits-6b1474aa4df96aab3c8ed7f6)
-  - [`TheInfamousJrod/qwen4-35b-a3b-sm86-sm120-tuning`](https://github.com/TheInfamousJrod/qwen4-35b-a3b-sm86-sm120-tuning) (Qwen4-35B-A3B SM86 Turbo v3 & SM120 RTX 5090 tuning toolkit)
+  - [`TheInfamousJrod/qwen4-35b-a3b-sm86-sm120-tuning`](https://github.com/TheInfamousJrod/qwen4-35b-a3b-sm86-sm120-tuning) (Qwen4-35B-A3B SM86 Turbo v4 & SM120 RTX 5090 tuning toolkit)
   - [`TheInfamousJrod/inkling2-sm86-lossless-tuning`](https://github.com/TheInfamousJrod/inkling2-sm86-lossless-tuning) (100% weight-lossless SM86 vLLM tuning toolkit, zero extra draft checkpoint)
+  - [`TheInfamousJrod/inkling2-sm120-lossless-tuning`](https://github.com/TheInfamousJrod/inkling2-sm120-lossless-tuning) (1x RTX 5090 SM120 CIRU+UVA 1M & Official 321K lossless tuning)
   - [`TheInfamousJrod/vllm-nvlink-pair-comm`](https://github.com/TheInfamousJrod/vllm-nvlink-pair-comm) (model-agnostic NVLink-pair and pure-PCIe user-space CUDA collectives)
   - [`TheInfamousJrod/vllm-honest-bench-speed-and-quality-tests`](https://github.com/TheInfamousJrod/vllm-honest-bench-speed-and-quality-tests) (end-to-end speed, long-context recall, and quality benchmark suite)
 
