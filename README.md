@@ -90,7 +90,7 @@ python3 apply_turbo_v2_patches.py \
 
 | Wave 2 Turbo v2 Lever | Env Var | Measured Impact |
 |---|---|---|
-| **SM86 Humming W8A16 FP8 `draft_lm_head`** | `VLLM_DFLASH_LM_HEAD_QUANT=fp8` | Fixes upstream `online/fp8.py` SM86 weight-only transpose stride bug; recovers `-3.9%` `code-v1` acceptance length drag vs `nvfp4` draft head at identical step latency while leaving target `lm_head` untouched BF16 |
+| **SM86 Humming W8A16 FP8 `draft_lm_head`** | `VLLM_DFLASH_LM_HEAD_QUANT=fp8` | Fixes upstream `online/fp8.py` SM86 weight-only transpose stride bug; avoids the `-11.0%` `code-v1` acceptance-length drop (`4.408 -> 3.924`, `-4.8%` on local code probe `3.797 -> 3.615`) seen with `nvfp4` draft head at comparable step latency while leaving target `lm_head` untouched BF16 |
 | **Online Per-Channel INT8 W8A16 Dense & Draft** | `VLLM_INKLING_W8=attn,wo_ud,draft` | Cuts 4x step time to `10.01-10.20 ms/step`, lifts `SPEED-Bench 1k c1` `+35.9%` (`306.3`), adds `+45.6K` lossless BF16 KV on 4x (`1,530,993`), holds exact `80.00%` MMLU (`912/1140`), `97.5%` GSM8K, `91.46%` HE+, `100%` CRUD-Bench |
 | **Same-Step Short-Conv Prefix Fix (`vllm#70473`)** | `VLLM_INKLING_SAME_STEP_FIX=1` | Prevents recurrent short-conv state corruption when batched requests share a prefix within the same step; pairs with prefix cache retention to drop `1008K` warm TTFT `5.1x` (`3.691s -> 0.717s`) |
 | **THP UVA `candidate_selector` Offload** | `VLLM_DFLASH_SELECTOR_HOST=1` | Bit-exact host-pinned 2 MB hugepage offload of DFlash2's `candidate_selector` table (`196.4 MiB/GPU`), enabling full `512K` lossless BF16 KV (`559,929` tok) + Vision on `2x RTX 3090` |
@@ -126,7 +126,7 @@ Expected healthy output on Inkling-2-Mini: **~4.2 to 5.2 tok/pass** (`45%` to `6
 | **Arm I1** | `VLLM_DFLASH_LM_HEAD_QUANT=fp8` + BF16 attn + `vllm#70473` | 10.45-10.56 | 330.7 | 414.8 / 367.9 | 1,496,760 | 0.8805 | Baseline |
 | **Arm I2** | `+ VLLM_INKLING_W8=attn` | 10.23-10.37 | 398.3 | **443.4** / 377.9 | 1,504,367 | 0.8717 | Keep |
 | **Arm I3** | `+ VLLM_INKLING_W8=attn,wo_ud` | 10.21-10.35 | 367.0 | 427.4 / **438.9** | 1,517,680 | 0.8751 | Keep |
-| **Arm I4** | `nvfp4` draft head + `W8=attn,wo_ud` | 10.13-10.33 | 350.1 | 452.2 / 381.1 | 1,517,680 | 0.8751 | **REJECTED** (`-3.9%` `code-v1` AL vs `fp8`) |
+| **Arm I4** | `nvfp4` draft head + `W8=attn,wo_ud` | 10.13-10.33 | 350.1 | 452.2 / 381.1 | 1,517,680 | 0.8751 | **REJECTED** (`-11.0%` `code-v1` AL: `4.408 -> 3.924`, `-4.8%` local code AL: `3.797 -> 3.615` vs `fp8`) |
 | **Arm I5 (Turbo v2)** | **`+ VLLM_INKLING_W8=attn,wo_ud,draft` + `fp8` head** | **10.06-10.16** | **402.0** | 435.5 / 429.0 | **1,530,993** | **0.8751** | **WINNER (Champion)** |
 
 ---
