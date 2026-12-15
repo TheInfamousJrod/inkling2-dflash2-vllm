@@ -2,6 +2,9 @@
 
 **Upstream vLLM bugfixes and SM86 CUDA-graph serving recipes (`Turbo v1` + Wave 2 `Turbo v2`) for [`incoai/Inkling-2-Mini-DFlash2`](https://huggingface.co/incoai/Inkling-2-Mini-DFlash2) (Apache 2.0 block-diffusion speculative drafter) on [`thinkingmachines/Inkling-2-Mini`](https://huggingface.co/thinkingmachines/Inkling-2-Mini) and its Apache 2.0 fine-tunes.**
 
+- **Dec 15, 2026 Update (`WiSE70-BF16` 4x Base `471.5 R1`, `seppia v0.7.0` 1x `1M`, & Upstream Audits):**
+  - **`4x RTX 3090` Base `1M` BF16 KV + Vision (`WiSE70-BF16` `k=7`):** `cambash23/Inkling-2-Mini-DFlash2-v103-5L-B16-WiSE70-BF16` lifts Verified `b=1` LocalMaxxing to **`471.5 R1`** (`cmxp0cumg002cmw01550z26gb`, `+3.9 R1` / `+0.8%` over Dec 12 `incoai` 5L `467.6`, exact `0.8767` NLL / `98.67%` top-1, `1,955,796` KV tokens, `P0 10,601 MHz`, `0` Xids; `C1 431.3` did not beat Dec 12 `438.1` or Dec 11 `446.2` and was not submitted).
+  - **`1x RTX 3090` `seppia v0.7.0` (`INT8`, `1M` `SEAL2` KV, `incoai` 5L `k=7`, `--no-vision`, text-only):** Breaks past `vLLM`'s `98K` SM86 BF16-KV ceiling to full `1M` context (`22.40 GiB` VRAM, `+6-line` telemetry-only `timings.draft_n` patch on `37b6875`): **Base** **`308.1 R1 / 289.1 C1`** (`cmxp0cdyb001zmw01q6stizje` / `cmxp0ch5g0022mw01n735uxpv`, `+2.2 R1 / +46.6 C1` / `+19.2% C1` and `10.7x` context vs `1x vLLM 98K`, `0.8791` NLL `seppia ppl`); **Prime v1.1 (`ea1732e3`)** **`243.2 R1 / 318.1 C1`** (`cmxp0chz60025mw01qm9ec9b9` / `cmxp0cihz0028mw01bscktded`, first verified `1x` Prime `ot=1024`, `0.8737` NLL matching `4x vLLM` `0.8736`).
 - **Dec 12-13 Upgrade: Unified SM86 `vLLM dev840_sm86` (4 Unified Fixes) + P0 (`10,601 MHz` Soak-Certified) + `32 GiB` ReBAR + BAR1-P2P:**
   - **4 Unified Stack Fixes:** (1) 1-line `eagle3_utils.py` `+1` tap bug fix restoring `incoai` 5L on `dev840` (`102.6 -> 482.2 tok/s` R1), (2) `post_softcap` + `embed_norm=auto` (`0` for `RedHatAI` 3L, `1` for `incoai` 5L and `diffbot` `t5a`), (3) `vllm#69444` readable-only ShortConv state (`-3.0 GiB/GPU`, tripling `1x 3090` lossless BF16 KV from `32K` to `98K` (`108.6K` pool) and expanding `4x 1M` to `1.96M` KV), and (4) `humming HEAD (3849bf47)` + Turbo v2 (`VLLM_INKLING_W8=attn,wo_ud`, THP UVA `VLLM_INKLING_EMBED_HOST=1`, SM86 FP8 draft `lm_head`).
   - **1x RTX 3090 (`98K` lossless BF16 KV, `108.6K` pool, `RedHatAI` 3L):** Verified **`305.9 R1`** (`+40.6 R1` and `3x` context vs Dec 11 `265.3 @ 32K`, `cmxla4960000qo601wvsa73mp`) and **`242.5 C1`** (`cmxla49p2000to60143mtigpj`), `0.8758` NLL / `98.77%` top-1 (Dec 11 Matrix `cmxjdaavw005iqs01bcsmqb16`).
@@ -129,6 +132,24 @@ Expected healthy output on Inkling-2-Mini: **~4.2 to 5.2 tok/pass** (`45%` to `6
 | **Arm I3** | `+ VLLM_INKLING_W8=attn,wo_ud` | 10.21-10.35 | 367.0 | 427.4 / **438.9** | 1,517,680 | 0.8751 | Keep |
 | **Arm I4** | `nvfp4` draft head + `W8=attn,wo_ud` | 10.13-10.33 | 350.1 | 452.2 / 381.1 | 1,517,680 | 0.8751 | **REJECTED** (`-11.0%` `code-v1` AL: `4.408 -> 3.924`, `-4.8%` local code AL: `3.797 -> 3.615` vs `fp8`) |
 | **Arm I5 (Turbo v2)** | **`+ VLLM_INKLING_W8=attn,wo_ud,draft` + `fp8` head** | **10.06-10.16** | **402.0** | 435.5 / 429.0 | **1,530,993** | **0.8751** | **WINNER (Champion)** |
+
+---
+
+## Dec 15, 2026 SM86 Update (`WiSE70-BF16`, `seppia v0.7.0` `1M`, `humming` / `diffbot` Checks)
+
+All 5 verified runs below passed odd 7-iteration LocalMaxxing (`b=1`, `out=1024`, Thinking ON, `P0 10,601 MHz`, `verifiedRun=True`, `APPROVED`, `0` Xids):
+
+| Tier / Engine / Model / Drafter | Context / KV | Vision | 7-Iter Median `R1 / C1` (tok/s) | Prefill `R1 / C1` (tok/s) | Mean NLL / Top-1 | LocalMaxxing IDs |
+|---|---|---|---:|---:|---|---|
+| `4x 3090` `vLLM dev840` Base (`WiSE70-BF16` `k=7`) | `1M` / BF16 (`1.96M` KV) | Yes | **471.5** / `431.3`* | 3,107.6 / - | `0.8767 / 98.67%` | `cmxp0cumg002cmw01550z26gb` (`R1` only) |
+| `1x 3090` `seppia v0.7.0` Base `INT8` (`incoai` 5L `k=7`) | `1M` / `SEAL2` | No (`--no-vision`) | **308.1** / **289.1** | 2,871.3 / 2,817.3 | `0.8791` (`seppia ppl`, no top-1) | `cmxp0cdyb001zmw01q6stizje` / `cmxp0ch5g0022mw01n735uxpv` |
+| `1x 3090` `seppia v0.7.0` Prime v1.1 `INT8` (`incoai` 5L `k=7`) | `1M` / `SEAL2` | No (`--no-vision`) | **243.2** / **318.1** | 2,881.8 / 2,792.5 | `0.8737` (`seppia ppl`, no top-1) | `cmxp0chz60025mw01qm9ec9b9` / `cmxp0cihz0028mw01bscktded` |
+
+*\*`WiSE70-BF16` `C1 431.3` did not beat Dec 12 `438.1` or Dec 11 `446.2` and was not submitted; `k=11` probed `455.7 / 422.3`. Upstream `seppia v0.7.0` (`37b6875`, CUDA 13.2 `sm_86`) required a 6-line telemetry-only `timings.draft_n` patch (zero inference-path changes) for LMX `verifiedRun=True`. In `seppia`, `WiSE70` `draft=int8` fails `dequant.cu:335` (`cols % 128 != 0`), and `draft=bf16` runs slower (`296.3 / 271.1`) than `incoai` 5L INT8.*
+
+- **`vllm-project/humming` `main` (`82e38e6`, `#267/#285`):** Quiet-host A/B on `4x 3090` Inkling Prime (`RedHatAI` 3L) confirmed zero quality regression (`0.8736 / 97.65%`, identical to `3849bf47`) and flat step rate within `+/-0.5%` (`100.9` vs `101.0 st/s` on `C1`, `83.6` vs `83.1 st/s` on `R1`, `145.8` vs `146.4 st/s` on `C4`).
+- **`diffbot/Inkling-2-Mini-DFlash2-DGX-Spark` (Dec 14):** Remote `drafter/SHA256SUMS` (`a22381fd...`) is byte-identical to the Dec 12 cached checkpoint; the Dec 14 commit only updated `config.yaml` metadata.
+- **On-Policy Prime DFlash2 Fine-Tune (Deferred):** Existing smoke harness lacks a tap-extraction script and uses a simplified stub missing RoPE, dynamic `attention_conv`/`mlp_conv`, rank-256 `candidate_selector`, `final_logit_softcapping=30.0`, and full `201,024` vocab (`photon-forge` covers Track B core retrofit + `wise-blend` only). Adapting a full trainer (`vllm-project/speculators` or `sgl-project/SpecForge`), collecting on-policy traces, DDP training, and running a WiSE-FT sweep takes `45-75 min` and remains deferred to a dedicated run.
 
 ---
 
